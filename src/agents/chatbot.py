@@ -6,7 +6,7 @@ from core import get_model, settings
 
 
 @entrypoint()
-async def chatbot(
+def chatbot(
     inputs: dict[str, list[BaseMessage]],
     *,
     previous: dict[str, list[BaseMessage]],
@@ -17,7 +17,7 @@ async def chatbot(
         messages = previous["messages"] + messages
 
     model = get_model(config["configurable"].get("model", settings.DEFAULT_MODEL))
-    response = await model.ainvoke(messages)
+    response = model.invoke(messages)
     return entrypoint.final(
         value={"messages": [response]}, save={"messages": messages + [response]}
     )
