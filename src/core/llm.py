@@ -9,6 +9,8 @@ from langchain_google_vertexai import ChatVertexAI
 from langchain_groq import ChatGroq
 from langchain_ollama import ChatOllama
 from langchain_openai import AzureChatOpenAI, ChatOpenAI
+from langchain_huggingface.llms import HuggingFacePipeline
+from langchain_huggingface import ChatHuggingFace
 
 from core.settings import settings
 from schema.models import (
@@ -24,11 +26,12 @@ from schema.models import (
     OpenAICompatibleName,
     OpenAIModelName,
     OpenRouterModelName,
-    VertexAIModelName,
+    VertexAIModelName, HuggingFaceModelName,
 )
 
 _MODEL_TABLE = (
-    {m: m.value for m in OpenAIModelName}
+    {m: m.value for m in HuggingFaceModelName}
+    | {m: m.value for m in OpenAIModelName}
     | {m: m.value for m in OpenAICompatibleName}
     | {m: m.value for m in AzureOpenAIModelName}
     | {m: m.value for m in DeepseekModelName}
@@ -71,7 +74,14 @@ def get_model(model_name: AllModelEnum, /) -> ModelT:
     api_model_name = _MODEL_TABLE.get(model_name)
     if not api_model_name:
         raise ValueError(f"Unsupported model: {model_name}")
-
+    if model_name in HuggingFaceModelName:
+        model = HuggingFacePipeline.from_model_id(
+            model_id=api_model_name,
+            task="text-generation",
+            pipeline_kwargs={"max_new_tokens": 1024, "return_full_text": True},
+        )
+        model = ChatHuggingFace(llm=model)
+        return model
     if model_name in OpenAIModelName:
         return ChatOpenAI(model=api_model_name, temperature=0.5, streaming=True)
     if model_name in OpenAICompatibleName:

@@ -1,8 +1,9 @@
 services:
   postgres:
+    container_name: weilu-pg
     image: postgres:16
     ports:
-      - "5432:5432"
+      - "5435:5435"
     environment:
       - POSTGRES_USER=${POSTGRES_USER:-postgres}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
@@ -16,6 +17,7 @@ services:
       retries: 5
 
   agent_service:
+    container_name: weilu-be
     build:
       context: .
       dockerfile: docker/Dockerfile.service
@@ -52,6 +54,7 @@ services:
           action: sync+restart
           target: /app/memory/
   streamlit_app:
+    container_name: weilu-fe
     build:
       context: .
       dockerfile: docker/Dockerfile.app

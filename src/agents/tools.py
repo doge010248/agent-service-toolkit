@@ -4,6 +4,7 @@ import re
 import numexpr
 from langchain_chroma import Chroma
 from langchain_core.tools import BaseTool, tool
+from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_openai import OpenAIEmbeddings
 
 
@@ -50,7 +51,12 @@ def format_contexts(docs):
 def load_chroma_db():
     # Create the embedding function for our project description database
     try:
-        embeddings = OpenAIEmbeddings()
+        # Text Embedding
+        embeddings = HuggingFaceEmbeddings(
+            model_name="sentence-transformers/all-MiniLM-l6-v2",
+            model_kwargs={'device': 'cpu'},
+            encode_kwargs={'normalize_embeddings': False}
+        )
     except Exception as e:
         raise RuntimeError(
             "Failed to initialize OpenAIEmbeddings. Ensure the OpenAI API key is set."

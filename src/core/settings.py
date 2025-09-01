@@ -28,6 +28,7 @@ from schema.models import (
     OpenRouterModelName,
     Provider,
     VertexAIModelName,
+    HuggingFaceModelName,
 )
 
 
@@ -68,6 +69,7 @@ class Settings(BaseSettings):
     OLLAMA_BASE_URL: str | None = None
     USE_FAKE_MODEL: bool = False
     OPENROUTER_API_KEY: str | None = None
+    HUGGINGFACE_API_KEY: str | None = None
 
     # If DEFAULT_MODEL is None, it will be set in model_post_init
     DEFAULT_MODEL: AllModelEnum | None = None  # type: ignore[assignment]
@@ -138,6 +140,7 @@ class Settings(BaseSettings):
             Provider.FAKE: self.USE_FAKE_MODEL,
             Provider.AZURE_OPENAI: self.AZURE_OPENAI_API_KEY,
             Provider.OPENROUTER: self.OPENROUTER_API_KEY,
+            Provider.HUGGINGFACE: self.HUGGINGFACE_API_KEY,
         }
         active_keys = [k for k, v in api_keys.items() if v]
         if not active_keys:
@@ -145,6 +148,10 @@ class Settings(BaseSettings):
 
         for provider in active_keys:
             match provider:
+                case Provider.HUGGINGFACE:
+                    if self.DEFAULT_MODEL is None:
+                        self.DEFAULT_MODEL = HuggingFaceModelName.QWEN3_06B
+                    self.AVAILABLE_MODELS.update(set(HuggingFaceModelName))
                 case Provider.OPENAI:
                     if self.DEFAULT_MODEL is None:
                         self.DEFAULT_MODEL = OpenAIModelName.GPT_4O_MINI

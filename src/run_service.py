@@ -5,10 +5,12 @@ import uvicorn
 from dotenv import load_dotenv
 
 from core import settings
+from langchain.globals import set_verbose
 
 load_dotenv()
 
 if __name__ == "__main__":
+    set_verbose(True)
     # Set Compatible event loop policy on Windows Systems.
     # On Windows systems, the default ProactorEventLoop can cause issues with
     # certain async database drivers like psycopg (PostgreSQL driver).

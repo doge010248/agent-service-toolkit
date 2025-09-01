@@ -1,121 +1,105 @@
-from enum import StrEnum, auto
-from typing import TypeAlias
+[project]
+name = "agent-service-toolkit"
+version = "0.1.0"
+description = "Full toolkit for running an AI agent service built with LangGraph, FastAPI and Streamlit"
+readme = "README.md"
+authors = [{ name = "Joshua Carroll", email = "carroll.joshk@gmail.com" }]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "License :: OSI Approved :: MIT License",
+    "Framework :: FastAPI",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
 
+requires-python = ">=3.11"
 
-class Provider(StrEnum):
-    OPENAI = auto()
-    OPENAI_COMPATIBLE = auto()
-    AZURE_OPENAI = auto()
-    DEEPSEEK = auto()
-    ANTHROPIC = auto()
-    GOOGLE = auto()
-    VERTEXAI = auto()
-    GROQ = auto()
-    AWS = auto()
-    OLLAMA = auto()
-    OPENROUTER = auto()
-    FAKE = auto()
+dependencies = [
+    "docx2txt ~=0.8",
+    "duckduckgo-search>=7.3.0",
+    "fastapi ~=0.115.5",
+    "grpcio >=1.68.0",
+    "httpx ~=0.27.2",
+    "jiter ~=0.8.2",
+    "langchain-core ~=0.3.33",
+    "langchain-community ~=0.3.16",
+    "langchain-anthropic ~= 0.3.0",
+    "langchain-aws ~=0.2.14",
+    "langchain-chroma ~=0.2.3",
+    "langchain-google-genai ~=2.0.11",
+    "langchain-google-vertexai>=2.0.7",
+    "langchain-groq ~=0.2.1",
+    "langchain-ollama ~=0.2.3",
+    "langchain-openai ~=0.3.0",
+    "langfuse ~=2.60.5",
+    "langgraph ~=0.5.0",
+    "langgraph-checkpoint-mongodb ~=0.1.3",
+    "langgraph-checkpoint-postgres ~=2.0.13",
+    "langgraph-checkpoint-sqlite ~=2.0.1",
+    "langgraph-supervisor ~=0.0.27",
+    "langsmith ~=0.4.0",
+    "numexpr ~=2.10.1",
+    "numpy ~=1.26.4; python_version <= '3.12'",
+    "numpy ~=2.2.3; python_version >= '3.13'",
+    "onnxruntime ~= 1.21.1",
+    "pandas ~=2.2.3",
+    "psycopg[binary,pool] ~=3.2.4",
+    "pyarrow >=18.1.0",
+    "pydantic ~=2.10.1",
+    "pydantic-settings ~=2.6.1",
+    "pypdf ~=5.3.0",
+    "pyowm ~=3.3.0",
+    "python-dotenv ~=1.0.1",
+    "setuptools ~=75.6.0",
+    "streamlit ~=1.40.1",
+    "tiktoken >=0.8.0",
+    "uvicorn ~=0.32.1",
+    "langchain-huggingface>=0.3.0",
+    "transformers>=4.55.4",
+    "torch>=2.8.0",
+]
 
+[dependency-groups]
+dev = [
+    "langgraph-cli[inmem]",
+    "pre-commit",
+    "pytest",
+    "pytest-cov",
+    "pytest-env",
+    "pytest-asyncio",
+    "ruff",
+    "mypy",
+]
 
-class OpenAIModelName(StrEnum):
-    """https://platform.openai.com/docs/models/gpt-4o"""
+# Group for the minimal dependencies to run just the client and Streamlit app.
+# These are also installed in the default dependencies.
+# To install run: `uv sync --frozen --only-group client`
+client = [
+    "httpx~=0.27.2",
+    "pydantic ~=2.10.1",
+    "python-dotenv ~=1.0.1",
+    "streamlit~=1.40.1",
+]
 
-    GPT_4O_MINI = "gpt-4o-mini"
-    GPT_4O = "gpt-4o"
+[tool.ruff]
+line-length = 100
+target-version = "py311"
 
+[tool.ruff.lint]
+extend-select = ["I", "U"]
 
-class AzureOpenAIModelName(StrEnum):
-    """Azure OpenAI model names"""
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+asyncio_default_fixture_loop_scope = "function"
 
-    AZURE_GPT_4O = "azure-gpt-4o"
-    AZURE_GPT_4O_MINI = "azure-gpt-4o-mini"
+[tool.pytest_env]
+OPENAI_API_KEY = "sk-fake-openai-key"
 
+[tool.mypy]
+plugins = "pydantic.mypy"
+exclude = "src/streamlit_app.py"
 
-class DeepseekModelName(StrEnum):
-    """https://api-docs.deepseek.com/quick_start/pricing"""
-
-    DEEPSEEK_CHAT = "deepseek-chat"
-
-
-class AnthropicModelName(StrEnum):
-    """https://docs.anthropic.com/en/docs/about-claude/models#model-names"""
-
-    HAIKU_3 = "claude-3-haiku"
-    HAIKU_35 = "claude-3.5-haiku"
-    SONNET_35 = "claude-3.5-sonnet"
-
-
-class GoogleModelName(StrEnum):
-    """https://ai.google.dev/gemini-api/docs/models/gemini"""
-
-    GEMINI_15_PRO = "gemini-1.5-pro"
-    GEMINI_20_FLASH = "gemini-2.0-flash"
-    GEMINI_20_FLASH_LITE = "gemini-2.0-flash-lite"
-    GEMINI_25_FLASH = "gemini-2.5-flash"
-    GEMINI_25_PRO = "gemini-2.5-pro"
-
-
-class VertexAIModelName(StrEnum):
-    """https://cloud.google.com/vertex-ai/generative-ai/docs/models"""
-
-    GEMINI_15_PRO = "gemini-1.5-pro"
-    GEMINI_20_FLASH = "gemini-2.0-flash"
-    GEMINI_20_FLASH_LITE = "models/gemini-2.0-flash-lite"
-    GEMINI_25_FLASH = "models/gemini-2.5-flash"
-    GEMINI_25_PRO = "gemini-2.5-pro"
-
-
-class GroqModelName(StrEnum):
-    """https://console.groq.com/docs/models"""
-
-    LLAMA_31_8B = "llama-3.1-8b"
-    LLAMA_33_70B = "llama-3.3-70b"
-
-    LLAMA_GUARD_4_12B = "meta-llama/llama-guard-4-12b"
-
-
-class AWSModelName(StrEnum):
-    """https://docs.aws.amazon.com/bedrock/latest/userguide/models-supported.html"""
-
-    BEDROCK_HAIKU = "bedrock-3.5-haiku"
-    BEDROCK_SONNET = "bedrock-3.5-sonnet"
-
-
-class OllamaModelName(StrEnum):
-    """https://ollama.com/search"""
-
-    OLLAMA_GENERIC = "ollama"
-
-
-class OpenRouterModelName(StrEnum):
-    """https://openrouter.ai/models"""
-
-    GEMINI_25_FLASH = "google/gemini-2.5-flash"
-
-
-class OpenAICompatibleName(StrEnum):
-    """https://platform.openai.com/docs/guides/text-generation"""
-
-    OPENAI_COMPATIBLE = "openai-compatible"
-
-
-class FakeModelName(StrEnum):
-    """Fake model for testing."""
-
-    FAKE = "fake"
-
-
-AllModelEnum: TypeAlias = (
-    OpenAIModelName
-    | OpenAICompatibleName
-    | AzureOpenAIModelName
-    | DeepseekModelName
-    | AnthropicModelName
-    | GoogleModelName
-    | VertexAIModelName
-    | GroqModelName
-    | AWSModelName
-    | OllamaModelName
-    | OpenRouterModelName
-    | FakeModelName
-)
+[[tool.mypy.overrides]]
+module = ["numexpr.*"]
+follow_untyped_imports = true
