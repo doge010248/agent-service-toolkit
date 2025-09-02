@@ -17,5 +17,6 @@ RUN uv sync --frozen --only-group client
 COPY src/client/ ./client/
 COPY src/schema/ ./schema/
 COPY src/streamlit_app.py .
-
+COPY src/pages/ ./pages/
+COPY src/utils/ ./utils/
 CMD ["streamlit", "run", "streamlit_app.py"]

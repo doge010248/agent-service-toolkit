@@ -1,13 +1,25 @@
-FROM python:3.12.3-slim
+FROM nvidia/cuda:12.1.1-runtime-ubuntu20.04
 
 WORKDIR /app
 
-ENV UV_PROJECT_ENVIRONMENT="/usr/local/"
+ENV UV_PROJECT_ENVIRONMENT="/app/.venv/bin"
 ENV UV_COMPILE_BYTECODE=1
+# The installer requires curl (and certificates) to download the release archive
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates
+
+# Download the latest installer
+ADD https://astral.sh/uv/install.sh /uv-installer.sh
+
+# Run the installer then remove it
+RUN sh /uv-installer.sh && rm /uv-installer.sh
+
+# Ensure the installed binary is on the `PATH`
+ENV PATH="/root/.local/bin/:$PATH"
 
 COPY pyproject.toml .
 COPY uv.lock .
-RUN pip install --no-cache-dir uv
+#RUN pip install --no-cache-dir uv
+#RUN curl -LsSf https://astral.sh/uv/install.sh | sh
 RUN uv sync --frozen --no-install-project --no-dev
 
 COPY src/agents/ ./agents/
@@ -16,5 +28,5 @@ COPY src/memory/ ./memory/
 COPY src/schema/ ./schema/
 COPY src/service/ ./service/
 COPY src/run_service.py .
-
-CMD ["python", "run_service.py"]
+#RUN ls
+CMD ["uv", "run", "run_service.py"]

@@ -7,11 +7,11 @@ from collections.abc import AsyncGenerator
 import streamlit as st
 from dotenv import load_dotenv
 from pydantic import ValidationError
-
+import logging
 from client import AgentClient, AgentClientError
 from schema import ChatHistory, ChatMessage
 from schema.task_data import TaskData, TaskDataStatus
-
+from utils.init_session import init_session
 # A Streamlit app for interacting with the langgraph agent via a simple chat interface.
 # The app has three main functions which are all run async:
 
@@ -22,9 +22,9 @@ from schema.task_data import TaskData, TaskDataStatus
 
 # The app heavily uses AgentClient to interact with the agent's FastAPI endpoints.
 
-
+logger = logging.getLogger()
 APP_TITLE = "Agent Service Toolkit"
-APP_ICON = "🧰"
+APP_ICON = "🤖"
 USER_ID_COOKIE = "user_id"
 
 
@@ -32,6 +32,7 @@ def get_or_create_user_id() -> str:
     """Get the user ID from session state or URL parameters, or create a new one if it doesn't exist."""
     # Check if user_id exists in session state
     if USER_ID_COOKIE in st.session_state:
+        logger.info(f"Find user ID session!: {st.session_state}")
         return st.session_state[USER_ID_COOKIE]
 
     # Try to get from URL parameters using the new st.query_params
@@ -116,7 +117,8 @@ async def main() -> None:
         ""
         "Full toolkit for running an AI agent service built with LangGraph, FastAPI and Streamlit"
         ""
-
+        if st.button(":material/user: Login", use_container_width=True):
+            st.switch_page("pages/login_page.py")
         if st.button(":material/chat: New Chat", use_container_width=True):
             st.session_state.messages = []
             st.session_state.thread_id = str(uuid.uuid4())
