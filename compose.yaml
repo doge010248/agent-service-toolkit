@@ -3,7 +3,7 @@ services:
     container_name: weilu-pg
     image: postgres:16
     ports:
-      - "5435:5435"
+      - "5435:5432"
     environment:
       - POSTGRES_USER=${POSTGRES_USER:-postgres}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
@@ -18,9 +18,7 @@ services:
 
   agent_service:
     container_name: weilu-be
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.service
+    image: weilu-be:latest
     ports:
       - "8080:8080"
     env_file:
@@ -28,6 +26,13 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    deploy:
+      resources:
+        reservations:
+          devices:
+          - driver: nvidia
+            device_ids: ['1']
+            capabilities: [gpu]
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/info"]
       interval: 5s
@@ -36,6 +41,12 @@ services:
     # Volume mount of development-only credentials since compose watch doesn't sync ignored files and doesn't do initial sync when the service starts
     volumes:
       - ./privatecredentials:/privatecredentials
+      - ./src/core:/app/core
+      - ./src/memory:/app/memory
+      - ./src/schema:/app/schema
+      - ./src/service:/app/service
+      - ./src/run_service.py:/app/run_service.py
+      - ./src/agents:/app/agents
     develop:
       watch:
         - path: src/agents/
@@ -69,6 +80,9 @@ services:
       retries: 5
     environment:
       - AGENT_URL=http://agent_service:8080
+    volumes:
+      - ./uv.lock:/./uv.lock
+
     develop:
       watch:
         - path: src/client/
@@ -80,6 +94,12 @@ services:
         - path: src/streamlit_app.py
           action: sync+restart
           target: /app/streamlit_app.py
+        - path: src/pages/
+          action: sync+restart
+          target: /app/pages/
+        - path: src/utils/
+          action: sync+restart
+          target: /app/utils/
 
 volumes:
   postgres_data:
