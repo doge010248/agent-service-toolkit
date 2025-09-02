@@ -20,6 +20,7 @@ class Provider(StrEnum):
 
 class HuggingFaceModelName(StrEnum):
     QWEN3_06B = "Qwen/Qwen3-0.6B"
+    QWEN3_4B = "Qwen/Qwen3-4B-Instruct-2507"
 
 
 class OpenAIModelName(StrEnum):

@@ -59,7 +59,7 @@ def load_chroma_db():
         )
     except Exception as e:
         raise RuntimeError(
-            "Failed to initialize OpenAIEmbeddings. Ensure the OpenAI API key is set."
+            "Failed to initialize HuggingFaceEmbeddings. Ensure the OpenAI API key is set."
         ) from e
 
     # Load the stored vector database

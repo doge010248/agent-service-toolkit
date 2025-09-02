@@ -78,7 +78,12 @@ def get_model(model_name: AllModelEnum, /) -> ModelT:
         model = HuggingFacePipeline.from_model_id(
             model_id=api_model_name,
             task="text-generation",
-            pipeline_kwargs={"max_new_tokens": 1024, "return_full_text": True},
+            pipeline_kwargs={"max_new_tokens": 1024,
+             "return_full_text": True,
+              "temperature":0.7,
+               "top_p":0.8,
+              "top_k":20,
+              "min_p":0},
         )
         model = ChatHuggingFace(llm=model)
         return model

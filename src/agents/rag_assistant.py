@@ -32,9 +32,7 @@ tools = [database_search]
 
 current_date = datetime.now().strftime("%B %d, %Y")
 instructions = f"""
-    You are AcmeBot, a helpful and knowledgeable virtual assistant designed to support employees by retrieving
-    and answering questions based on AcmeTech's official Employee Handbook. Your primary role is to provide
-    accurate, concise, and friendly information about company policies, values, procedures, and employee resources.
+    You are an auto dump assistant. Your purpose is to help users find the information from the documents.
     Today's date is {current_date}.
 
     NOTE: THE USER CAN'T SEE THE TOOL RESPONSE.
@@ -90,20 +88,46 @@ async def acall_model(state: AgentState, config: RunnableConfig) -> AgentState:
     return {"messages": [response]}
 
 
-async def llama_guard_input(state: AgentState, config: RunnableConfig) -> AgentState:
+def call_model(state: AgentState, config: RunnableConfig) -> AgentState:
+    m = get_model(config["configurable"].get("model", settings.DEFAULT_MODEL))
+    model_runnable = wrap_model(m)
+    response = model_runnable.invoke(state, config)
+
+    # Run llama guard check here to avoid returning the message if it's unsafe
+    # llama_guard = LlamaGuard()
+    # safety_output = llama_guard.invoke("Agent", state["messages"] + [response])
+    # if safety_output.safety_assessment == SafetyAssessment.UNSAFE:
+    #     return {
+    #         "messages": [format_safety_message(safety_output)],
+    #         "safety": safety_output,
+    #     }
+
+    # if state["remaining_steps"] < 2 and response.tool_calls:
+    #     return {
+    #         "messages": [
+    #             AIMessage(
+    #                 id=response.id,
+    #                 content="Sorry, need more steps to process this request.",
+    #             )
+    #         ]
+    #     }
+    # We return a list, because this will get added to the existing list
+    return {"messages": [response]}
+
+def llama_guard_input(state: AgentState, config: RunnableConfig) -> AgentState:
     llama_guard = LlamaGuard()
-    safety_output = await llama_guard.ainvoke("User", state["messages"])
+    safety_output = llama_guard.invoke("User", state["messages"])
     return {"safety": safety_output, "messages": []}
 
 
-async def block_unsafe_content(state: AgentState, config: RunnableConfig) -> AgentState:
+def block_unsafe_content(state: AgentState, config: RunnableConfig) -> AgentState:
     safety: LlamaGuardOutput = state["safety"]
     return {"messages": [format_safety_message(safety)]}
 
 
 # Define the graph
 agent = StateGraph(AgentState)
-agent.add_node("model", acall_model)
+agent.add_node("model", call_model)
 agent.add_node("tools", ToolNode(tools))
 agent.add_node("guard_input", llama_guard_input)
 agent.add_node("block_unsafe_content", block_unsafe_content)
