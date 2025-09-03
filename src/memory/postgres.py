@@ -54,7 +54,6 @@ async def get_postgres_saver():
     """Initialize and return a PostgreSQL saver instance based on a connection pool for more resilent connections."""
     validate_postgres_config()
     application_name = settings.POSTGRES_APPLICATION_NAME + "-" + "saver"
-
     async with AsyncConnectionPool(
         get_postgres_connection_string(),
         min_size=settings.POSTGRES_MIN_CONNECTIONS_PER_POOL,
@@ -98,5 +97,33 @@ async def get_postgres_store():
             store = AsyncPostgresStore(pool)
             await store.setup()
             yield store
+        finally:
+            await pool.close()
+
+
+@asynccontextmanager
+async def get_postgres_db():
+    """
+    Get a PostgreSQL db instance based on a connection pool for more resilent connections.
+
+    Returns an db instance that can be used with async context manager pattern.
+
+    """
+    validate_postgres_config()
+    application_name = settings.POSTGRES_APPLICATION_NAME + "-" + "store"
+    logger.critical("Connecting with PostgresSQL!...")
+
+    async with AsyncConnectionPool(
+        get_postgres_connection_string(),
+        min_size=settings.POSTGRES_MIN_CONNECTIONS_PER_POOL,
+        max_size=settings.POSTGRES_MAX_CONNECTIONS_PER_POOL,
+        # Langgraph requires autocommmit=true and row_factory to be set to dict_row
+        # Application_name is passed so you can identify the connection in your Postgres database connection manager.
+        kwargs={"autocommit": True, "row_factory": dict_row, "application_name": application_name},
+        # makes sure that the connection is still valid before using it
+        check=AsyncConnectionPool.check_connection,
+    ) as pool:
+        try:
+            yield pool
         finally:
             await pool.close()

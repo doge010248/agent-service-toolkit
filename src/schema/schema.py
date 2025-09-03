@@ -3,7 +3,7 @@ from typing import Any, Literal, NotRequired
 from pydantic import BaseModel, Field, SerializeAsAny
 from typing_extensions import TypedDict
 
-from schema.models import AllModelEnum, AnthropicModelName, OpenAIModelName
+from schema.models import AllModelEnum, AnthropicModelName, OpenAIModelName, HuggingFaceModelName
 
 
 class AgentInfo(BaseModel):
@@ -47,8 +47,8 @@ class UserInput(BaseModel):
     model: SerializeAsAny[AllModelEnum] | None = Field(
         title="Model",
         description="LLM Model to use for the agent.",
-        default=OpenAIModelName.GPT_4O_MINI,
-        examples=[OpenAIModelName.GPT_4O_MINI, AnthropicModelName.HAIKU_35],
+        default=HuggingFaceModelName.QWEN3_4B,
+        examples=[HuggingFaceModelName.QWEN3_4B, HuggingFaceModelName.QWEN3_4B],
     )
     thread_id: str | None = Field(
         description="Thread ID to persist and continue a multi-turn conversation.",
@@ -162,6 +162,8 @@ class FeedbackResponse(BaseModel):
     status: Literal["success"] = "success"
 
 
+
+
 class ChatHistoryInput(BaseModel):
     """Input for retrieving chat history."""
 
@@ -173,3 +175,64 @@ class ChatHistoryInput(BaseModel):
 
 class ChatHistory(BaseModel):
     messages: list[ChatMessage]
+
+class PostUserInput(BaseModel):
+    """Input for add user."""
+
+    email: str = Field(
+        description="User Email.",
+        examples=["test@phison.com"],
+    )
+    hash_pwd: str = Field(
+        description="User Hash Password.",
+    )
+
+class PostUserResponse(BaseModel):
+    """Output for add user."""
+    status: Literal["success"] = "success"
+    user_id: int
+
+
+class PostUserThreadInput(BaseModel):
+    """Input for add thread for user."""
+
+    email: str = Field(
+        description="User Email",
+        examples=["test@phison.com"],
+    )
+    thread_id: str = Field(
+        description="thread id for the current chat",
+    )
+
+class PostUserThreadResponse(BaseModel):
+    """Output for add thread for user."""
+    status: Literal["success"] = "success"
+    record_id: int
+
+class DeleteUserThreadInput(BaseModel):
+    """Input for delete chat thread for user."""
+
+    email: str = Field(
+        description="User Email",
+        examples=["test@phison.com"],
+    )
+    thread_id: str = Field(
+        description="thread id for the current chat",
+    )
+
+class DeleteUserThreadResponse(BaseModel):
+    """Output for delete chat thread for user."""
+    status: Literal["success"] = "success"
+
+
+class DeleteUserInput(BaseModel):
+    """Input for delete user."""
+
+    user_id: int = Field(
+        description="User ID.",
+        examples=[2],
+    )
+
+class DeleteUserResponse(BaseModel):
+    """Output for delete user."""
+    status: Literal["success"] = "success"

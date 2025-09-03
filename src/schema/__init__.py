@@ -9,6 +9,15 @@ from schema.schema import (
     ServiceMetadata,
     StreamInput,
     UserInput,
+    PostUserInput,
+    PostUserResponse,
+    DeleteUserInput,
+    DeleteUserResponse,
+    PostUserThreadInput,
+    PostUserThreadResponse,
+    DeleteUserThreadInput,
+    DeleteUserThreadResponse
+
 )
 
 __all__ = [
@@ -22,4 +31,12 @@ __all__ = [
     "FeedbackResponse",
     "ChatHistoryInput",
     "ChatHistory",
+    "PostUserInput",
+    "PostUserResponse",
+    "DeleteUserInput",
+    "DeleteUserResponse",
+    "PostUserThreadInput",
+    "PostUserThreadResponse",
+    "DeleteUserThreadInput",
+    "DeleteUserThreadResponse"
 ]

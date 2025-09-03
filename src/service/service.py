@@ -20,7 +20,7 @@ from langsmith import Client as LangsmithClient
 import traceback
 from agents import DEFAULT_AGENT, AgentGraph, get_agent, get_all_agent_info
 from core import settings
-from memory import initialize_database, initialize_store
+from memory import initialize_database, initialize_store, initialize_conn_pool
 from schema import (
     ChatHistory,
     ChatHistoryInput,
@@ -30,12 +30,21 @@ from schema import (
     ServiceMetadata,
     StreamInput,
     UserInput,
+    PostUserInput,
+    PostUserResponse,
+    DeleteUserInput,
+    DeleteUserResponse,
+    PostUserThreadInput,
+    PostUserThreadResponse,
+    DeleteUserThreadInput,
+    DeleteUserThreadResponse
 )
 from service.utils import (
     convert_message_content_to_string,
     langchain_to_chat_message,
     remove_tool_calls,
 )
+from pydantic import BaseModel
 
 warnings.filterwarnings("ignore", category=LangChainBetaWarning)
 logger = logging.getLogger(__name__)
@@ -80,14 +89,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """
     try:
         # Initialize both checkpointer (for short-term memory) and store (for long-term memory)
-        async with initialize_database() as saver, initialize_store() as store:
+        async with initialize_database() as saver, initialize_store() as store, initialize_conn_pool() as conn:
             # Set up both components
             if hasattr(saver, "setup"):  # ignore: union-attr
                 await saver.setup()
             # Only setup store for Postgres as InMemoryStore doesn't need setup
             if hasattr(store, "setup"):  # ignore: union-attr
                 await store.setup()
-
+            if hasattr(conn, "setup"):  # ignore: union-attr
+                await conn.setup()
+            app.state.db = conn
             # Configure agents with both memory components
             agents = get_all_agent_info()
             for a in agents:
@@ -106,6 +117,125 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 app = FastAPI(lifespan=lifespan)
 router = APIRouter(dependencies=[Depends(verify_bearer)])
 
+
+
+@router.get('/users/{email}')
+async def index(email: str):
+    async with app.state.db.connection() as conn:
+        rows = []
+        try:
+            cursor = await conn.execute("SELECT * FROM users WHERE email = %s", (email,))
+            rows = await cursor.fetchall()
+        except Exception as e:
+            if conn:
+                conn.rollback()
+                logging.error(f"Database error: {str(e)}")
+            raise HTTPException(status_code=500, detail="Unexpected error")
+        if len(rows) == 0:
+            raise HTTPException(status_code=404, detail="Record not found!")
+        return rows
+
+# POST: ADD USER
+@router.post('/user', response_model=PostUserResponse)
+async def add_user(user_info: PostUserInput):
+    sql = f"""
+    INSERT INTO public.users
+    (email, hash_password)
+    VALUES('{user_info.email}', '{user_info.hash_pwd}')
+    returning id;
+    """
+    async with app.state.db.connection() as conn:
+        rows = []
+        try:
+            cursor = await conn.execute(sql)
+            row = await cursor.fetchone()
+        except Exception as e:
+            if conn:
+                await conn.rollback()
+                logging.error(f"Database error: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Unexpected error: {str(e)}")
+        logger.critical(row)
+        return {"status": "success", "user_id": row["id"]}
+
+# POST: ADD USER
+@router.post('/user/threads', response_model=PostUserThreadResponse)
+async def add_user_thread(user_info: PostUserThreadInput):
+    get_user_id_sql = f"""
+    SELECT id FROM users WHERE email = '{user_info.email}'
+    """
+
+    async with app.state.db.connection() as conn:
+        rows = []
+        try:
+            acursor = await conn.execute(get_user_id_sql)
+            rows = await acursor.fetchall()
+            if len(rows) == 0:
+                raise HTTPException(status_code=404, detail=f"user with email {user_info.email} not found")
+            user_id = rows[0]["id"]
+            post_thread_sql = f"""
+            INSERT INTO public.chat_history
+            (user_id, thread_id)
+            VALUES('{user_id}', '{user_info.thread_id}')
+            returning id;
+            """
+            cursor = await conn.execute(post_thread_sql)
+            row = await cursor.fetchone()
+        except HTTPException as e:
+            raise
+        except Exception as e:
+            if conn:
+                await conn.rollback()
+                logging.error(f"Database error: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Unexpected error: {str(e)}")
+        logger.critical(row)
+        return {"status": "success", "record_id": row["id"]}
+
+# DELETE: DELETE USER
+@router.delete('/user', response_model=DeleteUserResponse)
+async def delete_user(user_info: DeleteUserInput):
+    sql = f"""
+        DELETE FROM public.users
+        WHERE id={user_info.user_id};
+    """
+    async with app.state.db.connection() as conn:
+        rows = []
+        try:
+            cursor = await conn.execute(sql)
+        except Exception as e:
+            if conn:
+                await conn.rollback()
+                logging.error(f"Database error: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Unexpected error: {str(e)}")
+        return DeleteUserResponse
+
+# DELETE: DELETE USER CHAT THREAD
+@router.delete('/user/threads', response_model=DeleteUserThreadResponse)
+async def delete_user_thread(user_info: DeleteUserThreadInput):
+    get_user_id_sql = f"""
+    SELECT id FROM users WHERE email = '{user_info.email}'
+    """
+
+    async with app.state.db.connection() as conn:
+        rows = []
+        try:
+            acursor = await conn.execute(get_user_id_sql)
+            rows = await acursor.fetchall()
+            if len(rows) == 0:
+                raise HTTPException(status_code=404, detail=f"user with email {user_info.email} not found")
+            user_id = rows[0]["id"]
+            post_thread_sql = f"""
+            DELETE FROM public.chat_history
+            WHERE user_id = {user_id} and thread_id = '{user_info.thread_id}'
+            """
+            cursor = await conn.execute(post_thread_sql)
+        except HTTPException as e:
+            raise
+        except Exception as e:
+            if conn:
+                await conn.rollback()
+                logging.error(f"Database error: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Unexpected error: {str(e)}")
+        return DeleteUserResponse
 
 @router.get("/info")
 async def info() -> ServiceMetadata:
@@ -401,15 +531,17 @@ def history(input: ChatHistoryInput) -> ChatHistory:
     Get chat history.
     """
     # TODO: Hard-coding DEFAULT_AGENT here is wonky
-    agent: AgentGraph = get_agent(DEFAULT_AGENT)
+    agent: AgentGraph = get_agent("rag-assistant")
     try:
         state_snapshot = agent.get_state(
             config=RunnableConfig(configurable={"thread_id": input.thread_id})
         )
+        logger.error(f"{state_snapshot =}")
         messages: list[AnyMessage] = state_snapshot.values["messages"]
         chat_messages: list[ChatMessage] = [langchain_to_chat_message(m) for m in messages]
         return ChatHistory(messages=chat_messages)
     except Exception as e:
+        logger.error(PrintExceptions(e))
         logger.error(f"An exception occurred: {e}")
         raise HTTPException(status_code=500, detail="Unexpected error")
 

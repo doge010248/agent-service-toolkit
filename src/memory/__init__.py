@@ -6,9 +6,10 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 from core.settings import DatabaseType, settings
 from memory.mongodb import get_mongo_saver
-from memory.postgres import get_postgres_saver, get_postgres_store
+from memory.postgres import get_postgres_saver, get_postgres_store, get_postgres_db
 from memory.sqlite import get_sqlite_saver, get_sqlite_store
-
+import logging
+logger = logging.getLogger()
 
 def initialize_database() -> AbstractAsyncContextManager[
     AsyncSqliteSaver | AsyncPostgresSaver | AsyncMongoDBSaver
@@ -36,5 +37,12 @@ def initialize_store():
     else:  # Default to SQLite
         return get_sqlite_store()
 
+def initialize_conn_pool():
+    """
+    Initialize the postgres DB on configuration for general purpose.
+    Returns an async context manager for the initialized pool.
+    """
+    if settings.DATABASE_TYPE == DatabaseType.POSTGRES:
+        return get_postgres_db()
 
-__all__ = ["initialize_database", "initialize_store"]
+__all__ = ["initialize_database", "initialize_store", "initialize_conn_pool"]
