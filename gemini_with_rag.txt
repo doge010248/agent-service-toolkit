@@ -1,0 +1,86 @@
+Event Type: values
+================================[1m Human Message [0m=================================
+
+What's the purpose of ACME Tech?
+================================[1m Human Message [0m=================================
+
+What's the purpose of ACME Tech?
+GROQ_API_KEY not set, skipping LlamaGuard
+Event Type: updates
+====================================================================================================
+STATE: guard_input
+{'guard_input': {'messages': [],
+                 'safety': LlamaGuardOutput(safety_assessment=<SafetyAssessment.SAFE: 'safe'>, unsafe_categories=[])}}
+====================================================================================================
+Event Type: values
+================================[1m Human Message [0m=================================
+
+What's the purpose of ACME Tech?
+================================[1m Human Message [0m=================================
+
+What's the purpose of ACME Tech?
+Event Type: updates
+====================================================================================================
+STATE: model
+{'model': {'messages': [AIMessage(content='', additional_kwargs={'function_call': {'name': 'Database_Search', 'arguments': '{"query": "purpose of ACME Tech"}'}}, response_metadata={'prompt_feedback': {'block_reason': 0, 'safety_ratings': []}, 'finish_reason': 'STOP', 'safety_ratings': []}, id='run--beae7644-da0b-4d0a-a7ff-3669044335b4-0', tool_calls=[{'name': 'Database_Search', 'args': {'query': 'purpose of ACME Tech'}, 'id': '71ad2ce5-2ca2-4570-beb8-d5fe23bc7c38', 'type': 'tool_call'}], usage_metadata={'input_tokens': 254, 'output_tokens': 19, 'total_tokens': 328, 'input_token_details': {'cache_read': 0}})]}}
+====================================================================================================
+Event Type: values
+================================[1m Human Message [0m=================================
+
+What's the purpose of ACME Tech?
+================================[1m Human Message [0m=================================
+
+What's the purpose of ACME Tech?
+==================================[1m Ai Message [0m==================================
+Tool Calls:
+  Database_Search (71ad2ce5-2ca2-4570-beb8-d5fe23bc7c38)
+ Call ID: 71ad2ce5-2ca2-4570-beb8-d5fe23bc7c38
+  Args:
+    query: purpose of ACME Tech
+Event Type: updates
+====================================================================================================
+STATE: tools
+{'tools': {'messages': [ToolMessage(content='', name='Database_Search', id='fc407745-9318-4cda-b4bc-66828b76e431', tool_call_id='71ad2ce5-2ca2-4570-beb8-d5fe23bc7c38')]}}
+====================================================================================================
+Event Type: values
+================================[1m Human Message [0m=================================
+
+What's the purpose of ACME Tech?
+================================[1m Human Message [0m=================================
+
+What's the purpose of ACME Tech?
+==================================[1m Ai Message [0m==================================
+Tool Calls:
+  Database_Search (71ad2ce5-2ca2-4570-beb8-d5fe23bc7c38)
+ Call ID: 71ad2ce5-2ca2-4570-beb8-d5fe23bc7c38
+  Args:
+    query: purpose of ACME Tech
+=================================[1m Tool Message [0m=================================
+Name: Database_Search
+
+
+Event Type: updates
+====================================================================================================
+STATE: model
+{'model': {'messages': [AIMessage(content="I apologize, but I couldn't find information about the specific purpose of ACME Tech in the employee handbook. Please let me know if you have any other questions.", additional_kwargs={}, response_metadata={'prompt_feedback': {'block_reason': 0, 'safety_ratings': []}, 'finish_reason': 'STOP', 'safety_ratings': []}, id='run--947e4e93-52ef-4b16-8c36-a598a09c56a0-0', usage_metadata={'input_tokens': 287, 'output_tokens': 34, 'total_tokens': 393, 'input_token_details': {'cache_read': 0}})]}}
+====================================================================================================
+Event Type: values
+================================[1m Human Message [0m=================================
+
+What's the purpose of ACME Tech?
+================================[1m Human Message [0m=================================
+
+What's the purpose of ACME Tech?
+==================================[1m Ai Message [0m==================================
+Tool Calls:
+  Database_Search (71ad2ce5-2ca2-4570-beb8-d5fe23bc7c38)
+ Call ID: 71ad2ce5-2ca2-4570-beb8-d5fe23bc7c38
+  Args:
+    query: purpose of ACME Tech
+=================================[1m Tool Message [0m=================================
+Name: Database_Search
+
+
+==================================[1m Ai Message [0m==================================
+
+I apologize, but I couldn't find information about the specific purpose of ACME Tech in the employee handbook. Please let me know if you have any other questions.
