@@ -11,7 +11,13 @@ import logging
 from client import AgentClient, AgentClientError
 from schema import ChatHistory, ChatMessage
 from schema.task_data import TaskData, TaskDataStatus
-from utils.init_session import init_session
+from pages.login_page import login_page
+from pages.signup_page import signup_page
+from utils.db_handler import delete_user_thread
+from utils.db_handler import get_user_threads, save_user_thread
+from utils.init_session import init_session, reset_session
+from utils.log_utility import LogUtility
+app_logger = logging.getLogger()
 # A Streamlit app for interacting with the langgraph agent via a simple chat interface.
 # The app has three main functions which are all run async:
 
@@ -22,12 +28,9 @@ from utils.init_session import init_session
 
 # The app heavily uses AgentClient to interact with the agent's FastAPI endpoints.
 
-logger = logging.getLogger()
-APP_TITLE = "Agent Service Toolkit"
+APP_TITLE = "ChatBot Test"
 APP_ICON = "🤖"
 USER_ID_COOKIE = "user_id"
-
-
 def get_or_create_user_id() -> str:
     """Get the user ID from session state or URL parameters, or create a new one if it doesn't exist."""
     # Check if user_id exists in session state
@@ -51,7 +54,10 @@ def get_or_create_user_id() -> str:
     st.query_params[USER_ID_COOKIE] = user_id
 
     return user_id
-
+def current_chat_callback():
+    idx = st.session_state["history_chats"].index(st.session_state['my_chat_key'])
+    st.session_state["current_chat_index"] = idx
+    logger.warning(f"Change chat key to {idx}")
 
 async def main() -> None:
     st.set_page_config(
@@ -77,168 +83,250 @@ async def main() -> None:
         await asyncio.sleep(0.1)
         st.rerun()
 
-    # Get or create user ID
-    user_id = get_or_create_user_id()
-
-    if "agent_client" not in st.session_state:
-        load_dotenv()
-        agent_url = os.getenv("AGENT_URL")
-        if not agent_url:
-            host = os.getenv("HOST", "0.0.0.0")
-            port = os.getenv("PORT", 8080)
-            agent_url = f"http://{host}:{port}"
-        try:
-            with st.spinner("Connecting to agent service..."):
-                st.session_state.agent_client = AgentClient(base_url=agent_url)
-        except AgentClientError as e:
-            st.error(f"Error connecting to agent service at {agent_url}: {e}")
-            st.markdown("The service might be booting up. Try again in a few seconds.")
-            st.stop()
-    agent_client: AgentClient = st.session_state.agent_client
-
-    if "thread_id" not in st.session_state:
-        thread_id = st.query_params.get("thread_id")
-        if not thread_id:
-            thread_id = str(uuid.uuid4())
-            messages = []
-        else:
+    if st.session_state['page'] == 'app':
+        # Get or create user ID
+        #user_id = get_or_create_user_id()
+        user_id = st.session_state['cur_user']
+        if "agent_client" not in st.session_state:
+            load_dotenv()
+            agent_url = os.getenv("AGENT_URL")
+            if not agent_url:
+                host = os.getenv("HOST", "0.0.0.0")
+                port = os.getenv("PORT", 8080)
+                agent_url = f"http://{host}:{port}"
             try:
-                messages: ChatHistory = agent_client.get_history(thread_id=thread_id).messages
-            except AgentClientError:
-                st.error("No message history found for this Thread ID.")
-                messages = []
-        st.session_state.messages = messages
-        st.session_state.thread_id = thread_id
+                with st.spinner("Connecting to agent service..."):
+                    st.session_state.agent_client = AgentClient(base_url=agent_url)
+            except AgentClientError as e:
+                st.error(f"Error connecting to agent service at {agent_url}: {e}")
+                st.markdown("The service might be booting up. Try again in a few seconds.")
+                st.stop()
+        agent_client: AgentClient = st.session_state.agent_client
 
-    # Config options
-    with st.sidebar:
-        st.header(f"{APP_ICON} {APP_TITLE}")
+        await set_thread_id(agent_client)
+        # Config options
+        with st.sidebar:
+            st.header(f"{APP_ICON} {APP_TITLE}")
 
-        ""
-        "Full toolkit for running an AI agent service built with LangGraph, FastAPI and Streamlit"
-        ""
-        if st.button(":material/user: Login", use_container_width=True):
-            st.switch_page("pages/login_page.py")
-        if st.button(":material/chat: New Chat", use_container_width=True):
-            st.session_state.messages = []
-            st.session_state.thread_id = str(uuid.uuid4())
+            ""
+            "Demo for a ChatBot"
+            ""
+            if st.button(":material/chat: New Chat", use_container_width=True):
+                st.session_state.messages = []
+                st.session_state.thread_id = str(uuid.uuid4())
+                st.session_state['current_chat_index'] = 0
+                save_user_thread(st.session_state['cur_user'], st.session_state.thread_id)
+                st.rerun()
+            if st.button(":material/chat: Delete Current Chat", use_container_width=True):
+                st.session_state['current_chat_index'] = 0
+                res = delete_user_thread(st.session_state['cur_user'], st.session_state.thread_id)
+                if not res:
+                    st.error("Delete Chat Failed.")
+                # 原本只剩下一個thread的情況, 會在自動開一個出來
+                elif len(st.session_state['history_chats']) == 1:
+                    st.session_state['current_chat_index'] = 0
+                    st.session_state.messages = []
+                    st.session_state.thread_id = str(uuid.uuid4())
+                    save_user_thread(st.session_state['cur_user'], st.session_state.thread_id)
+                # 超過一個的情況, 預設拿第一個
+                else:
+                    st.session_state['current_chat_index'] = 0
+
+                st.rerun()
+            # 创建容器的目的是配合自定义组件的监听操作
+            chat_container = st.container()
+            with chat_container:
+                current_chat = st.radio(
+                    label="Chat History",
+                    format_func=lambda x: x.split("_")[0] if "_" in x else x,
+                    options=st.session_state["history_chats"],
+                    label_visibility="collapsed",
+                    index=st.session_state["current_chat_index"],
+                    help="Your Chat History",
+                    key="my_chat_key",
+                    on_change=current_chat_callback  # 此处不适合用回调，无法识别到窗口增减的变动
+                )
+            st.write("---")
+            with st.popover(":material/settings: Settings", use_container_width=True):
+                model_idx = agent_client.info.models.index(agent_client.info.default_model)
+                model = st.selectbox("LLM to use", options=agent_client.info.models, index=model_idx)
+                agent_list = [a.key for a in agent_client.info.agents]
+                agent_idx = agent_list.index(agent_client.info.default_agent)
+                agent_client.agent = st.selectbox(
+                    "Agent to use",
+                    options=agent_list,
+                    index=agent_idx,
+                )
+                use_streaming = st.toggle("Stream results", value=True)
+
+                # Display user ID (for debugging or user information)
+                st.text_input("User ID (read-only)", value=user_id, disabled=True)
+
+        # @st.dialog("Architecture")
+        # def architecture_dialog() -> None:
+        #     st.image(
+        #         "https://github.com/JoshuaC215/agent-service-toolkit/blob/main/media/agent_architecture.png?raw=true"
+        #     )
+        #     "[View full size on Github](https://github.com/JoshuaC215/agent-service-toolkit/blob/main/media/agent_architecture.png)"
+        #     st.caption(
+        #         "App hosted on [Streamlit Cloud](https://share.streamlit.io/) with FastAPI service running in [Azure](https://learn.microsoft.com/en-us/azure/app-service/)"
+        #     )
+        #
+        # if st.button(":material/schema: Architecture", use_container_width=True):
+        #     architecture_dialog()
+        #
+        # with st.popover(":material/policy: Privacy", use_container_width=True):
+        #     st.write(
+        #         "Prompts, responses and feedback in this app are anonymously recorded and saved to LangSmith for product evaluation and improvement purposes only."
+        #     )
+        #
+        # @st.dialog("Share/resume chat")
+        # def share_chat_dialog() -> None:
+        #     session = st.runtime.get_instance()._session_mgr.list_active_sessions()[0]
+        #     st_base_url = urllib.parse.urlunparse(
+        #         [session.client.request.protocol, session.client.request.host, "", "", "", ""]
+        #     )
+        #     # if it's not localhost, switch to https by default
+        #     if not st_base_url.startswith("https") and "localhost" not in st_base_url:
+        #         st_base_url = st_base_url.replace("http", "https")
+        #     # Include both thread_id and user_id in the URL for sharing to maintain user identity
+        #     chat_url = (
+        #         f"{st_base_url}?thread_id={st.session_state.thread_id}&{USER_ID_COOKIE}={user_id}"
+        #     )
+        #     st.markdown(f"**Chat URL:**\n```text\n{chat_url}\n```")
+        #     st.info("Copy the above URL to share or revisit this chat")
+        #
+        # if st.button(":material/upload: Share/resume chat", use_container_width=True):
+        #     share_chat_dialog()
+        if st.button(":material/logout: Log Out", use_container_width=True):
+            reset_session()
+            st.session_state['page'] = 'login'
+            st.session_state["authenticated"] = False
             st.rerun()
+        # "[View the source code](https://github.com/JoshuaC215/agent-service-toolkit)"
+        # st.caption(
+        #     "Made with :material/favorite: by [Joshua](https://www.linkedin.com/in/joshua-k-carroll/) in Oakland"
+        # )
 
-        with st.popover(":material/settings: Settings", use_container_width=True):
-            model_idx = agent_client.info.models.index(agent_client.info.default_model)
-            model = st.selectbox("LLM to use", options=agent_client.info.models, index=model_idx)
-            agent_list = [a.key for a in agent_client.info.agents]
-            agent_idx = agent_list.index(agent_client.info.default_agent)
-            agent_client.agent = st.selectbox(
-                "Agent to use",
-                options=agent_list,
-                index=agent_idx,
-            )
-            use_streaming = st.toggle("Stream results", value=True)
+    if st.session_state["authenticated"] is False:
+        if st.session_state['page'] == 'app':
+            st.session_state['page'] = 'login'
 
-            # Display user ID (for debugging or user information)
-            st.text_input("User ID (read-only)", value=user_id, disabled=True)
+    if st.session_state['page'] == 'login':
+        login_page()
+    elif st.session_state['page'] == 'signup':
+        signup_page()
+    elif st.session_state['page'] == 'app':
+        # Draw existing messages
+        messages: list[ChatMessage] = st.session_state.messages
 
-        @st.dialog("Architecture")
-        def architecture_dialog() -> None:
-            st.image(
-                "https://github.com/JoshuaC215/agent-service-toolkit/blob/main/media/agent_architecture.png?raw=true"
-            )
-            "[View full size on Github](https://github.com/JoshuaC215/agent-service-toolkit/blob/main/media/agent_architecture.png)"
-            st.caption(
-                "App hosted on [Streamlit Cloud](https://share.streamlit.io/) with FastAPI service running in [Azure](https://learn.microsoft.com/en-us/azure/app-service/)"
-            )
+        if len(messages) == 0:
+            match agent_client.agent:
+                case "chatbot":
+                    WELCOME = "Hello! I'm a simple chatbot. Ask me anything!"
+                case "interrupt-agent":
+                    WELCOME = "Hello! I'm an interrupt agent. Tell me your birthday and I will predict your personality!"
+                case "research-assistant":
+                    WELCOME = "Hello! I'm an AI-powered research assistant with web search and a calculator. Ask me anything!"
+                case "rag-assistant":
+                    WELCOME = """Hello! I'm an AI-powered Company Policy & HR assistant with access to AcmeTech's Employee Handbook.
+                    I can help you find information about benefits, remote work, time-off policies, company values, and more. Ask me anything!"""
+                case _:
+                    WELCOME = "Hello! I'm an AI agent. Ask me anything!"
 
-        if st.button(":material/schema: Architecture", use_container_width=True):
-            architecture_dialog()
+            with st.chat_message("ai"):
+                st.write(WELCOME)
 
-        with st.popover(":material/policy: Privacy", use_container_width=True):
-            st.write(
-                "Prompts, responses and feedback in this app are anonymously recorded and saved to LangSmith for product evaluation and improvement purposes only."
-            )
+        # draw_messages() expects an async iterator over messages
+        async def amessage_iter() -> AsyncGenerator[ChatMessage, None]:
+            for m in messages:
+                yield m
 
-        @st.dialog("Share/resume chat")
-        def share_chat_dialog() -> None:
-            session = st.runtime.get_instance()._session_mgr.list_active_sessions()[0]
-            st_base_url = urllib.parse.urlunparse(
-                [session.client.request.protocol, session.client.request.host, "", "", "", ""]
-            )
-            # if it's not localhost, switch to https by default
-            if not st_base_url.startswith("https") and "localhost" not in st_base_url:
-                st_base_url = st_base_url.replace("http", "https")
-            # Include both thread_id and user_id in the URL for sharing to maintain user identity
-            chat_url = (
-                f"{st_base_url}?thread_id={st.session_state.thread_id}&{USER_ID_COOKIE}={user_id}"
-            )
-            st.markdown(f"**Chat URL:**\n```text\n{chat_url}\n```")
-            st.info("Copy the above URL to share or revisit this chat")
+        await draw_messages(amessage_iter())
 
-        if st.button(":material/upload: Share/resume chat", use_container_width=True):
-            share_chat_dialog()
+        # Generate new message if the user provided new input
+        if user_input := st.chat_input():
+            messages.append(ChatMessage(type="human", content=user_input))
+            st.chat_message("human").write(user_input)
+            try:
+                if use_streaming:
+                    stream = agent_client.astream(
+                        message=user_input,
+                        model=model,
+                        thread_id=st.session_state.thread_id,
+                        user_id=st.session_state['cur_user'],
+                    )
+                    await draw_messages(stream, is_new=True)
+                else:
+                    response = await agent_client.ainvoke(
+                        message=user_input,
+                        model=model,
+                        thread_id=st.session_state.thread_id,
+                        user_id=st.session_state['cur_user'],
+                    )
+                    messages.append(response)
+                    st.chat_message("ai").write(response.content)
+                st.rerun()  # Clear stale containers
+            except AgentClientError as e:
+                st.error(f"Error generating response: {e}")
+                st.stop()
 
-        "[View the source code](https://github.com/JoshuaC215/agent-service-toolkit)"
-        st.caption(
-            "Made with :material/favorite: by [Joshua](https://www.linkedin.com/in/joshua-k-carroll/) in Oakland"
-        )
+        # If messages have been generated, show feedback widget
+        if len(messages) > 0 and st.session_state.last_message:
+            with st.session_state.last_message:
+                await handle_feedback()
 
-    # Draw existing messages
-    messages: list[ChatMessage] = st.session_state.messages
 
-    if len(messages) == 0:
-        match agent_client.agent:
-            case "chatbot":
-                WELCOME = "Hello! I'm a simple chatbot. Ask me anything!"
-            case "interrupt-agent":
-                WELCOME = "Hello! I'm an interrupt agent. Tell me your birthday and I will predict your personality!"
-            case "research-assistant":
-                WELCOME = "Hello! I'm an AI-powered research assistant with web search and a calculator. Ask me anything!"
-            case "rag-assistant":
-                WELCOME = """Hello! I'm an AI-powered Company Policy & HR assistant with access to AcmeTech's Employee Handbook.
-                I can help you find information about benefits, remote work, time-off policies, company values, and more. Ask me anything!"""
-            case _:
-                WELCOME = "Hello! I'm an AI agent. Ask me anything!"
+@st.dialog("Error Message")
+def error_pop():
+    st.error("Need to Login First!")
+    reset_session()
+    if st.button("Login Page"):
+        reset_session()
+        st.rerun()
 
-        with st.chat_message("ai"):
-            st.write(WELCOME)
-
-    # draw_messages() expects an async iterator over messages
-    async def amessage_iter() -> AsyncGenerator[ChatMessage, None]:
-        for m in messages:
-            yield m
-
-    await draw_messages(amessage_iter())
-
-    # Generate new message if the user provided new input
-    if user_input := st.chat_input():
-        messages.append(ChatMessage(type="human", content=user_input))
-        st.chat_message("human").write(user_input)
+async def set_thread_id(agent_client):
+    if not st.session_state.get("cur_user"):
+        error_pop()
+    st.session_state['history_chats'] = []
+    st.session_state.thread_id = 0
+    cur_user_email = st.session_state.get("cur_user")
+    thread_infos = get_user_threads(st.session_state['cur_user'])
+    thread_messages = []
+    if not thread_infos:
+        thread_id = str(uuid.uuid4())
+        save_user_thread(cur_user_email, thread_id)
+        thread_infos = [{"thread_id": thread_id}]
+    for thread_info in thread_infos:
+        logger.debug(f"{thread_info = }")
+        thread_id = thread_info['thread_id']
         try:
-            if use_streaming:
-                stream = agent_client.astream(
-                    message=user_input,
-                    model=model,
-                    thread_id=st.session_state.thread_id,
-                    user_id=user_id,
-                )
-                await draw_messages(stream, is_new=True)
-            else:
-                response = await agent_client.ainvoke(
-                    message=user_input,
-                    model=model,
-                    thread_id=st.session_state.thread_id,
-                    user_id=user_id,
-                )
-                messages.append(response)
-                st.chat_message("ai").write(response.content)
-            st.rerun()  # Clear stale containers
-        except AgentClientError as e:
-            st.error(f"Error generating response: {e}")
-            st.stop()
-
-    # If messages have been generated, show feedback widget
-    if len(messages) > 0 and st.session_state.last_message:
-        with st.session_state.last_message:
-            await handle_feedback()
+            messages: ChatHistory = agent_client.get_history(thread_id=thread_id).messages
+        except AgentClientError:
+            logger.warning("No message history found for this Thread ID.")
+            messages = []
+        thread_messages.append(messages)
+    for idx, messages in enumerate(thread_messages):
+        title = f"Untitled {str(idx)}"
+        if  messages:
+            title = messages[0].content[:10]
+        st.session_state['history_chats'].append(title)
+    logger.info(f"{thread_messages = }")
+    st.session_state.messages = thread_messages[st.session_state['current_chat_index']]
+    st.session_state.thread_id = thread_infos[st.session_state['current_chat_index']]['thread_id']
+    # if "thread_id" not in st.session_state:
+    #     thread_id = st.query_params.get("thread_id")
+    #     if not thread_id:
+    #         thread_id = str(uuid.uuid4())
+    #         messages = []
+    #     else:
+    #         try:
+    #             messages: ChatHistory = agent_client.get_history(thread_id=thread_id).messages
+    #         except AgentClientError:
+    #             st.error("No message history found for this Thread ID.")
+    #             messages = []
+    #     st.session_state.messages = messages
+    #     st.session_state.thread_id = thread_id
 
 
 async def draw_messages(
@@ -404,17 +492,17 @@ async def handle_feedback() -> None:
         # Normalize the feedback value (an index) to a score between 0 and 1
         normalized_score = (feedback + 1) / 5.0
 
-        agent_client: AgentClient = st.session_state.agent_client
-        try:
-            await agent_client.acreate_feedback(
-                run_id=latest_run_id,
-                key="human-feedback-stars",
-                score=normalized_score,
-                kwargs={"comment": "In-line human feedback"},
-            )
-        except AgentClientError as e:
-            st.error(f"Error recording feedback: {e}")
-            st.stop()
+        # agent_client: AgentClient = st.session_state.agent_client
+        # try:
+        #     await agent_client.acreate_feedback(
+        #         run_id=latest_run_id,
+        #         key="human-feedback-stars",
+        #         score=normalized_score,
+        #         kwargs={"comment": "In-line human feedback"},
+        #     )
+        # except AgentClientError as e:
+        #     st.error(f"Error recording feedback: {e}")
+        #     st.stop()
         st.session_state.last_feedback = (latest_run_id, feedback)
         st.toast("Feedback recorded", icon=":material/reviews:")
 
@@ -474,4 +562,14 @@ async def handle_agent_msgs(messages_agen, call_results, is_new):
 
 
 if __name__ == "__main__":
+    logging.getLogger().handlers.clear()
+    log_utility = LogUtility("chatbot-fe")
+    log_utility.logger_init()
+    logger = logging.getLogger(__name__)
+    if "authenticated" not in  st.session_state:
+        init_session()
+    logger.info(f"="*100)
+    for k in st.session_state:
+        logger.info(f"{k} = {st.session_state[k]}")
+    logger.info(f"="*100)
     asyncio.run(main())
